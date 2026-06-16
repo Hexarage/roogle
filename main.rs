@@ -1,8 +1,10 @@
 use std::io;
 use std::fs::{self, File};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::collections::HashMap;
 use xml::reader::{XmlEvent, EventReader};
+
+use serde_json::Result;
 
 #[derive(Debug)]
 struct Lexer<'a>
@@ -105,6 +107,19 @@ type TFIndex = HashMap<PathBuf, TermFreq>;
 
 fn main() -> io::Result<()>
 {
+	let index_path = "index.json";
+
+	let index_file = File::open(index_path)?;
+
+	println!("Reading {index_path} index file");
+	let tf_index: TFIndex = serde_json::from_reader(index_file).expect("serde shouldn't fail");
+	println!("{index_path} contains {count} files", count = tf_index.len());
+	Ok(())
+}
+
+
+fn main2() -> io::Result<()>
+{
     //let all_docs = HashMap<Path, HashMap<String, usize>>::new()
 
 	let dir_path = "TestData/gl4";
@@ -113,37 +128,40 @@ fn main() -> io::Result<()>
 	for file in dir
 	{
 		let file_path = file?.path();
+		
+		print!("Indexing {file_path:?}                                                       \r");
+
 		let content = read_whole_xml_file(&file_path)?
     	.chars()
     	.collect::<Vec<_>>();
 
-		let mut termFrequency = TermFreq::new();
+		let mut term_frequency = TermFreq::new();
 
 		for token in Lexer::new(&content)
 		{
 			let term = token.iter().map(|x| x.to_ascii_uppercase()).collect::<String>();
 
-			if let Some(freq) = termFrequency.get_mut(&term)
+			if let Some(freq) = term_frequency.get_mut(&term)
 			{
 				*freq+=1;
 			} else
 			{
-				termFrequency.insert(term, 1);
+				term_frequency.insert(term, 1);
 			}
 		}
 
-		let mut stats = termFrequency.iter().collect::<Vec<_>>();
-		stats.sort_by_key(|(_, f)| *f);
-		stats.reverse();
+		// let mut stats = term_frequency.iter().collect::<Vec<_>>();
+		// stats.sort_by_key(|(_, f)| *f);
+		// stats.reverse();
 
-		println!("{file_path:?}");
-		tf_index.insert(file_path, termFrequency);
-		for (term, freq) in stats.iter().take(100)
-		{
-			println!("{term} => {freq}");
-		}
-
+		tf_index.insert(file_path, term_frequency);
 	}
-	//println!("{buffer}", buffer = read_whole_xml_file(file_path).expect("TODO"));
+	println!{"Finished indexing!                                    "};
+
+	let index_path = "index.json";
+	println!("Saving {index_path}...");
+	let index_file = File::create(index_path)?;
+	serde_json::to_writer(&index_file, &tf_index).expect("Serde works fine");
+
 	Ok(())
 }
