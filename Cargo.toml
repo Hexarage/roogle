@@ -10,4 +10,4 @@ xml-rs = "1.0.0"
 
 [[bin]]
 name = "roogle"
-path = "main.rs"
+path = "src/main.rs"

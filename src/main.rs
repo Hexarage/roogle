@@ -2,11 +2,10 @@ use std::io;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::collections::HashMap;
+use std::env;
+use std::process::exit;
 use xml::reader::{XmlEvent, EventReader};
 
-use serde_json::Result;
-
-#[derive(Debug)]
 struct Lexer<'a>
 {
     content: &'a [char],
@@ -78,20 +77,14 @@ impl<'a> Iterator for Lexer<'a>
 	}
 }
 
-
-fn index_document(doc_content: &str) -> HashMap<String, usize>
-{
-    todo!("Not implemented")
-}
-
 fn read_whole_xml_file<P: AsRef<Path>>(file_path: P) -> io::Result<String>
 {
     let file = File::open(file_path)?;
-    let eventReader = EventReader::new(file);
+    let event_reader = EventReader::new(file);
     
     let mut buffer = String::new();
     
-    for event in eventReader.into_iter()
+    for event in event_reader.into_iter()
     {
         if let XmlEvent::Characters(text) = event.expect("TODO"){
             buffer.push_str(&text);
@@ -105,10 +98,9 @@ fn read_whole_xml_file<P: AsRef<Path>>(file_path: P) -> io::Result<String>
 type TermFreq = HashMap<String, usize>;
 type TFIndex = HashMap<PathBuf, TermFreq>;
 
-fn main() -> io::Result<()>
-{
-	let index_path = "index.json";
 
+fn check_index(index_path: &str) -> io::Result<()>
+{
 	let index_file = File::open(index_path)?;
 
 	println!("Reading {index_path} index file");
@@ -117,12 +109,8 @@ fn main() -> io::Result<()>
 	Ok(())
 }
 
-
-fn main2() -> io::Result<()>
+fn index_folder(dir_path: &str) -> io::Result<()>
 {
-    //let all_docs = HashMap<Path, HashMap<String, usize>>::new()
-
-	let dir_path = "TestData/gl4";
 	let dir = fs::read_dir(dir_path)?;
 	let mut tf_index = TFIndex::new();
 	for file in dir
@@ -164,4 +152,44 @@ fn main2() -> io::Result<()>
 	serde_json::to_writer(&index_file, &tf_index).expect("Serde works fine");
 
 	Ok(())
+}
+
+fn main()
+{
+	let mut args = env::args();
+	let _program = args.next().expect("Path to program is provided");
+
+	let subcommand = args.next().unwrap_or_else(||{
+		println!("Error: no subcommand is provided!");
+		exit(1)
+	});
+
+	match subcommand.as_str()
+	{
+		"index" => {
+			let dir_path = args.next().unwrap_or_else(|| {
+				println!("ERROR: no directory is provided for {subcommand} subcommand");
+				exit(1);
+            });
+
+			index_folder(&dir_path).unwrap_or_else(|err| {
+				println!("ERROR: could not index folder {dir_path}: {err}");
+				exit(1);
+            });
+		}
+		"search" => {
+			let index_path = args.next().unwrap_or_else(|| {
+				println!("ERROR: no path to index is provided for {subcommand} subcommand");
+				exit(1);
+            });
+			check_index(&index_path).unwrap_or_else(|err| {
+				println!("ERROR: could not check index file {index_path}: {err}");
+				exit(1);
+			});
+		},
+		_ => {
+			println!("ERROR: unknown subcommand: {subcommand}");
+			exit(1)
+		}
+	}
 }
